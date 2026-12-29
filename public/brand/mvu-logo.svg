@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Meridian Valley University">
+  <rect width="64" height="64" rx="15" fill="#1b2a6b"/>
+  <path d="M12 48V20h9.5L32 36.5 42.5 20H52v28h-8V33.5L35 46h-6l-9-12.5V48z" fill="#ffffff"/>
+  <circle cx="32" cy="12.5" r="4.2" fill="#e03a3e"/>
+  <path d="M13 54.5h38" stroke="#f0b64a" stroke-width="3" stroke-linecap="round"/>
+</svg>
