@@ -1,0 +1,58 @@
+"use client";
+
+import { C } from "@/data/collections";
+import type { Driver, Maintenance, Route, Stop, TransportAllocation, Vehicle } from "@/data/operations";
+import { TODAY, addDays } from "@/data/seed-utils";
+import { formatCurrency, sum } from "@/lib/utils";
+import { PersonCell, Pill } from "@/components/erp/primitives";
+import { col } from "@/components/erp/resource-view";
+import type { ResourceConfig } from "@/components/erp/types";
+import { Resource, studentOpts } from "../shared";
+import type { ModuleImpl } from "../types";
+
+const expiry = (d: string) => { const left = Math.round((new Date(d).getTime() - new Date(TODAY).getTime()) / 86400000); return <Pill tone={left < 0 ? "danger" : left < 45 ? "warning" : "success"}>{left < 0 ? `Expired ${-left}d ago` : left < 45 ? `${left}d left` : "Valid"}</Pill>; };
+const routeOpts = () => C.routes.getAll().map((r) => r.name);
+
+const vehiclesConfig: ResourceConfig<Vehicle> = {
+  key: "vehicles", title: "Vehicles", singular: "Vehicle", source: C.vehicles, description: "Fleet register with insurance and fitness validity.", searchFields: ["regNo", "make", "driver", "route"],
+  filters: [{ key: "type", label: "Type" }, { key: "fuel", label: "Fuel" }, { key: "status", label: "Status" }], statusKey: "status", statusOptions: ["Active", "In Maintenance", "Retired"], formWidth: "lg",
+  stats: (rows) => [{ label: "Fleet size", value: rows.length }, { label: "Active", value: rows.filter((r) => r.status === "Active").length }, { label: "Total seats", value: sum(rows.map((r) => r.capacity)) }, { label: "Insurance expiring ≤ 45d", value: rows.filter((r) => r.insuranceExpiry <= addDays(TODAY, 45)).length, foot: "Renew soon" }],
+  columns: [col.text("regNo", "Vehicle", { cell: (r) => <div><div className="num font-medium">{r.regNo}</div><div className="text-[11.5px] text-muted-foreground">{r.make}</div></div> }), col.text("type", "Type", { hideBelow: "md" }), col.num("capacity", "Seats", { hideBelow: "md" }), col.text("route", "Route", { hideBelow: "lg" }), col.text("insuranceExpiry", "Insurance", { cell: (r) => expiry(r.insuranceExpiry) }), col.text("fitnessExpiry", "Fitness", { hideBelow: "lg", cell: (r) => expiry(r.fitnessExpiry) }), col.status("status")],
+  fields: [{ name: "regNo", label: "Registration no.", required: true, pattern: /^[A-Z]{2}\s?\d{1,2}[A-Z]{0,3}\s?\d{3,4}$/i, patternMessage: "e.g. DL 1P 2100" }, { name: "make", label: "Make & model", required: true }, { name: "type", label: "Type", type: "select", options: ["Bus", "Mini Bus", "Van"], required: true }, { name: "capacity", label: "Seating capacity", type: "number", min: 4, max: 80, required: true }, { name: "fuel", label: "Fuel", type: "select", options: ["Diesel", "CNG", "Electric"], required: true }, { name: "driver", label: "Driver", type: "select", options: () => C.drivers.getAll().map((d) => d.name) }, { name: "route", label: "Route", type: "select", options: routeOpts }, { name: "insuranceExpiry", label: "Insurance valid until", type: "date", required: true }, { name: "fitnessExpiry", label: "Fitness valid until", type: "date", required: true }, { name: "gps", label: "GPS tracker", type: "select", options: ["Active", "Inactive"] }, { name: "status", label: "Status", type: "select", options: ["Active", "In Maintenance", "Retired"], required: true }],
+  defaults: () => ({ type: "Bus", fuel: "Diesel", gps: "Active", status: "Active", capacity: 48 }),
+};
+const driversConfig: ResourceConfig<Driver> = {
+  key: "drivers", title: "Drivers", singular: "Driver", source: C.drivers, description: "Licensed drivers with badge and licence validity.", searchFields: ["name", "licenseNo", "vehicle", "phone"], filters: [{ key: "status", label: "Status" }], statusKey: "status", statusOptions: ["On Duty", "Off Duty", "On Leave"],
+  columns: [col.text("name", "Driver", { cell: (r) => <PersonCell name={r.name} sub={r.phone} /> }), col.text("vehicle", "Vehicle", { hideBelow: "md" }), col.text("licenseNo", "Licence", { hideBelow: "lg" }), col.text("licenseExpiry", "Licence validity", { hideBelow: "md", cell: (r) => expiry(r.licenseExpiry) }), col.num("experience", "Exp. (yrs)", { hideBelow: "lg" }), col.status("status")],
+  fields: [{ name: "name", label: "Full name", required: true }, { name: "phone", label: "Phone", type: "tel", required: true }, { name: "licenseNo", label: "Licence number", required: true }, { name: "licenseExpiry", label: "Licence valid until", type: "date", required: true }, { name: "badgeNo", label: "PSV badge no.", required: true }, { name: "experience", label: "Experience (yrs)", type: "number", min: 0, max: 50, required: true }, { name: "vehicle", label: "Assigned vehicle", type: "select", options: () => C.vehicles.getAll().map((v) => v.regNo) }, { name: "status", label: "Status", type: "select", options: ["On Duty", "Off Duty", "On Leave"], required: true }],
+  defaults: () => ({ status: "On Duty" }),
+};
+const routesConfig: ResourceConfig<Route> = {
+  key: "routes", title: "Routes", singular: "Route", source: C.routes, description: "Bus routes with timings and monthly fee.", searchFields: ["name", "code", "vehicle"],
+  columns: [col.text("name", "Route", { cell: (r) => <PersonCell name={r.name} sub={r.code} size={28} /> }), col.num("distanceKm", "Distance (km)", { hideBelow: "md" }), col.num("stops", "Stops", { hideBelow: "md" }), col.text("vehicle", "Vehicle", { hideBelow: "lg" }), col.text("morningStart", "Morning start", { hideBelow: "lg" }), col.money("monthlyFee", "Monthly fee"), col.num("students", "Students")],
+  fields: [{ name: "name", label: "Route name", required: true, full: true }, { name: "code", label: "Code", required: true, maxLength: 4 }, { name: "distanceKm", label: "Distance (km)", type: "number", min: 1, max: 100, required: true }, { name: "stops", label: "Number of stops", type: "number", min: 1, max: 30, required: true }, { name: "vehicle", label: "Vehicle", type: "select", options: () => C.vehicles.getAll().map((v) => v.regNo) }, { name: "morningStart", label: "Morning start", type: "time", required: true }, { name: "afternoonStart", label: "Afternoon start", type: "time", required: true }, { name: "monthlyFee", label: "Monthly fee (₹)", type: "currency", min: 0, required: true }],
+  defaults: () => ({ morningStart: "06:30", afternoonStart: "14:40", monthlyFee: 1500, students: 0 }),
+};
+const stopsConfig: ResourceConfig<Stop> = {
+  key: "stops", title: "Stops", singular: "Stop", source: C.stops, description: "Pick-up and drop points along each route.", searchFields: ["name", "route", "landmark"], filters: [{ key: "route", label: "Route" }], initialSort: { key: "route", dir: "asc" },
+  columns: [col.text("name", "Stop", { cell: (r) => <div><div className="font-medium">{r.name}</div><div className="text-[11.5px] text-muted-foreground">{r.landmark}</div></div> }), col.text("route", "Route", { hideBelow: "md" }), col.num("sequence", "Order"), col.text("pickupTime", "Pick-up"), col.text("dropTime", "Drop", { hideBelow: "md" })],
+  fields: [{ name: "name", label: "Stop name", required: true }, { name: "route", label: "Route", type: "select", options: routeOpts, required: true }, { name: "sequence", label: "Order on route", type: "number", min: 1, required: true }, { name: "pickupTime", label: "Pick-up time", type: "time", required: true }, { name: "dropTime", label: "Drop time", type: "time", required: true }, { name: "landmark", label: "Landmark" }],
+};
+const allocConfig: ResourceConfig<TransportAllocation> = {
+  key: "transport-allocations", title: "Student Route Allocation", singular: "Allocation", source: C.transportAllocations, description: "Which student travels on which route and stop.", searchFields: ["student", "classKey", "route", "stop"], filters: [{ key: "route", label: "Route" }, { key: "classKey", label: "Class" }, { key: "status", label: "Status" }], statusKey: "status", statusOptions: ["Active", "Paused"], initialSort: { key: "route", dir: "asc" },
+  columns: [col.text("student", "Student", { cell: (r) => <PersonCell name={r.student} sub={r.classKey} size={28} /> }), col.text("route", "Route", { hideBelow: "md" }), col.text("stop", "Stop"), col.text("pickup", "Pick-up", { hideBelow: "lg" }), col.money("monthlyFee", "Fee / month", { hideBelow: "lg" }), col.status("status")],
+  fields: [{ name: "studentId", label: "Student", type: "select", options: studentOpts, required: true, full: true, readOnlyOnEdit: true }, { name: "route", label: "Route", type: "select", options: routeOpts, required: true }, { name: "stop", label: "Stop", type: "select", options: () => C.stops.getAll().map((s) => ({ value: s.name, label: `${s.name} (${s.route.split(" ")[0]})` })), required: true }, { name: "status", label: "Status", type: "select", options: ["Active", "Paused"], required: true }],
+  defaults: () => ({ status: "Active" }),
+  prepare: (v) => { const s = C.students.getAll().find((x) => x.id === v.studentId); const rt = C.routes.getAll().find((r) => r.name === v.route); const st = C.stops.getAll().find((x) => x.name === v.stop); return { student: s?.name ?? "", classKey: s?.classKey ?? "", monthlyFee: rt?.monthlyFee ?? 0, pickup: st?.pickupTime ?? "" }; },
+  afterCreate: () => undefined,
+  stats: (rows) => [{ label: "Students on transport", value: rows.length }, { label: "Active", value: rows.filter((r) => r.status === "Active").length }, { label: "Monthly revenue", value: formatCurrency(sum(rows.filter((r) => r.status === "Active").map((r) => r.monthlyFee))) }, { label: "Routes in use", value: new Set(rows.map((r) => r.route)).size }],
+};
+const maintConfig: ResourceConfig<Maintenance> = {
+  key: "vehicle-maintenance", title: "Vehicle Maintenance", singular: "Maintenance record", source: C.vehicleMaintenance, description: "Service history, repairs and inspections.", searchFields: ["vehicle", "description", "vendor", "type"], filters: [{ key: "vehicle", label: "Vehicle" }, { key: "type", label: "Type" }], statusKey: "status", statusOptions: ["Scheduled", "In Progress", "Completed"], initialSort: { key: "date", dir: "desc" },
+  columns: [col.text("vehicle", "Vehicle", { cell: (r) => <div><div className="num font-medium">{r.vehicle}</div><div className="text-[11.5px] text-muted-foreground">{r.description}</div></div> }), col.text("type", "Type", { hideBelow: "md" }), col.date("date", "Date"), col.date("nextDue", "Next due", { hideBelow: "lg" }), col.money("cost", "Cost", { hideBelow: "md" }), col.text("vendor", "Vendor", { hideBelow: "lg" }), col.status("status")],
+  fields: [{ name: "vehicle", label: "Vehicle", type: "select", options: () => C.vehicles.getAll().map((v) => v.regNo), required: true }, { name: "type", label: "Type", type: "select", options: ["Service", "Repair", "Tyre Change", "Inspection", "Insurance"], required: true }, { name: "description", label: "Description", required: true, full: true }, { name: "date", label: "Date", type: "date", required: true }, { name: "nextDue", label: "Next due", type: "date" }, { name: "cost", label: "Cost (₹)", type: "currency", min: 0, required: true }, { name: "vendor", label: "Vendor", required: true }, { name: "status", label: "Status", type: "select", options: ["Scheduled", "In Progress", "Completed"], required: true }],
+  defaults: () => ({ date: TODAY, status: "Scheduled", type: "Service" }),
+};
+
+const impl: ModuleImpl = { vehicles: () => <Resource config={vehiclesConfig} />, drivers: () => <Resource config={driversConfig} />, routes: () => <Resource config={routesConfig} />, stops: () => <Resource config={stopsConfig} />, allocations: () => <Resource config={allocConfig} />, maintenance: () => <Resource config={maintConfig} /> };
+export default impl;
